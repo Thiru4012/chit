@@ -75,7 +75,7 @@ a.wa.sm{padding:3px 10px;font-size:12px;margin-left:8px}
   <h1>Chit Fund Lucky Draw</h1>
   <p id="sub">10 members · ₹1,000 each month · one winner takes ₹10,000</p>
   <p class="note" id="syncNote" style="margin:8px 0 0"></p>
-  <button class="ghost" id="orgBtn" style="display:none;margin-top:10px">Organizer login</button>
+  <button class="ghost" id="admBtn" style="display:none;margin:10px 4px 0">Organizer tools</button><button class="ghost" id="outBtn" style="display:none;margin:10px 4px 0">Log out</button>
 </header>
 
 <div class="stats">
@@ -94,12 +94,12 @@ a.wa.sm{padding:3px 10px;font-size:12px;margin-left:8px}
       <div class="hub">₹10K</div>
     </div>
     <div class="timer" id="timer"></div>
-    <div class="row orgonly">
+    <div class="row">
       <button class="spin" id="spinBtn">Spin (15+ sec)</button>
-      <button class="ghost" id="nextBtn" disabled>Start next month</button>
-      <button class="ghost" id="undoBtn" disabled>Reset this spin</button>
+      <button class="ghost orgonly" id="nextBtn" disabled>Start next month</button>
+      <button class="ghost orgonly" id="undoBtn" disabled>Reset this spin</button>
     </div>
-    <p class="note orgonly" style="text-align:center">Spin is enabled only after all 10 members have paid this month's ₹1,000. Past winners leave the wheel but keep paying.</p>
+    <p class="note" style="text-align:center">Spin is enabled only after all 10 members have paid this month's ₹1,000. Past winners leave the wheel but keep paying.</p>
   </section>
 
   <section class="panel">
@@ -124,19 +124,32 @@ a.wa.sm{padding:3px 10px;font-size:12px;margin-left:8px}
     <div class="names" id="nameInputs"></div>
     <div class="set" style="margin-top:14px"><label for="startIn">Starting month (locked after first spin)</label>
     <input type="month" id="startIn"></div>
-    <div class="row"><button class="ghost" id="nlBtn">Lock names</button><button class="ghost" id="lockBtn">Lock app</button><button class="ghost" id="cpBtn">Change password</button><button class="danger" id="resetBtn">Reset whole chit</button></div>
+    <div class="row"><button class="ghost" id="nlBtn">Lock names</button><button class="ghost" id="lockBtn">Lock app</button><button class="ghost" id="cpBtn">Change password</button><button class="ghost" id="memBtn" style="display:none">Change member login</button><button class="ghost" id="tkBtn" style="display:none">Update GitHub token</button><button class="danger" id="resetBtn">Reset whole chit</button></div>
   </section>
 </main>
 
 <div class="ov" id="lockOv"><div class="box">
   <h2 id="lkTitle">Unlock</h2><p id="lkHelp"></p>
   <div id="setupOnly"><label for="lkStart" style="font-size:13px;color:var(--mute)">Starting month</label><input type="month" id="lkStart"></div>
+  <input id="lkId" placeholder="Login ID" autocomplete="username" style="display:none">
   <input type="password" id="lkTok" placeholder="GitHub token (github_pat_…)" autocomplete="off" style="display:none">
   <input type="password" id="lkPw" placeholder="Password" autocomplete="off">
   <input type="password" id="lkPw2" placeholder="Confirm password" autocomplete="off">
   <div class="err" id="lkErr"></div>
   <button class="spin" id="lkBtn" style="width:100%;font-size:16px;padding:12px">Continue</button>
   <button class="ghost" id="lkCancel" style="width:100%;margin-top:8px;display:none">View only</button>
+  <button class="ghost" id="lkSetup" style="width:100%;margin-top:8px;display:none">Organizer setup (first time)</button>
+</div></div>
+
+<div class="ov" id="setupOv"><div class="box">
+  <h2>Organizer setup</h2><p>One time only. This creates the single login that all members will use, and your private organizer password.</p>
+  <input type="password" id="osTok" placeholder="GitHub token (github_pat_…)" autocomplete="off">
+  <input id="osMid" placeholder="Member Login ID (share with everyone)" autocomplete="off">
+  <input type="password" id="osMpw" placeholder="Member password (share with everyone)" autocomplete="new-password">
+  <input type="password" id="osApw" placeholder="Organizer password (only you)" autocomplete="new-password">
+  <div class="err" id="osErr"></div>
+  <button class="spin" id="osBtn" style="width:100%;font-size:16px;padding:12px">Save and continue</button>
+  <button class="ghost" id="osCancel" style="width:100%;margin-top:8px">Back</button>
 </div></div>
 
 <dialog id="pwDlg">
@@ -163,13 +176,14 @@ const N = 10, AMOUNT = 1000, POOL = N * AMOUNT, SPIN_MS = 16000, KEY = "chitFund
 const COLORS = ["#e2574c","#f0b429","#2a9d8f","#6a8fd8","#c06bd1","#58b368","#e98a3c","#d95f8f","#4aa8c9","#9aa63a"];
 const $ = id => document.getElementById(id);
 
-let S = { phones: Array(10).fill(""), namesLocked: false, pw: "", start: "", names: Array.from({length:N},(_,i)=>"Member "+(i+1)), winners: [], month: 1, paid: Array(N).fill(false), drawn: false };
+let S = { orgId: "", memId: "", memPw: "", phones: Array(10).fill(""), namesLocked: false, pw: "", start: "", names: Array.from({length:N},(_,i)=>"Member "+(i+1)), winners: [], month: 1, paid: Array(N).fill(false), drawn: false };
 try { const t = JSON.parse(localStorage.getItem(KEY)); if (t && t.names && t.names.length === N) S = Object.assign(S, t); } catch(e){}
 if (!Array.isArray(S.phones) || S.phones.length !== N) S.phones = Array(N).fill("");
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} cloudSoon(); };
 
 
-const hash = async v => { try { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("chit"+v)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""); } catch(e) { let h=5381; for (const ch of "chit"+v) h=(h*33)^ch.charCodeAt(0); return "f"+(h>>>0).toString(16); } };
+const hash0 = async v => { try { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("chit"+v)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""); } catch(e) { let h=5381; for (const ch of "chit"+v) h=(h*33)^ch.charCodeAt(0); return "f"+(h>>>0).toString(16); } };
+const hash = async v => CLOUD.on ? slowHash(v) : hash0(v);
 const nowYM = () => { const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); };
 const monthLabel = n => { const [y,m] = (S.start||nowYM()).split("-").map(Number); return new Date(y, m-1+n-1, 1).toLocaleString("en-IN",{month:"long",year:"numeric"}); };
 
@@ -279,7 +293,20 @@ function render() {
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
-function spin() {
+async function pullNow() { const j = await getFile(); if (!j) return; const f = JSON.parse(dec(j.content)); applyRemote(await openBox(f, S.memId, S.memPw)); lastUpdated = f.updated; render(); }
+async function finishSpin(idx) {
+  let w = { month: S.month, idx };
+  if (CLOUD.on) { const ok = await cloudPushNow(); if (!ok && S.winners.length) w = S.winners[S.winners.length-1]; }
+  $("dMonth").textContent = monthLabel(w.month) + " winner"; $("dName").textContent = S.names[w.idx];
+  $("dWa").innerHTML = waButtons(w.month, w.idx) + (waNum(w.idx) ? "" : '<p class="note" style="width:100%">No mobile number saved on this phone, use Share instead.</p>');
+  $("dlg").showModal();
+}
+async function spin() {
+  if (CLOUD.on) {
+    try { await pullNow(); } catch(e) { return alert("Cannot reach GitHub. Check your internet and try again."); }
+    if (S.drawn) return alert("This month's winner is already chosen. See the winners list.");
+    if (S.paid.filter(Boolean).length < N) return alert("Spin opens after all members have paid.");
+  }
   const list = remaining(); if (!list.length) return;
   S.namesLocked = true; save(); spinning = true; render();
   const seg = 2*Math.PI/list.length;
@@ -298,11 +325,7 @@ function spin() {
     if (p < 1) return requestAnimationFrame(frame);
     spinning = false; S.drawn = true;
     S.winners.push({ month: S.month, idx: list[k] });
-    save(); render();
-    $("dMonth").textContent = monthLabel(S.month) + " winner";
-    $("dName").textContent = S.names[list[k]];
-    $("dWa").innerHTML = waButtons(S.month, list[k]) + (waNum(list[k]) ? "" : '<p class="note" style="width:100%">No mobile number saved for this member, use Share instead.</p>');
-    $("dlg").showModal();
+    save(); render(); finishSpin(list[k]);
   })(t0);
 }
 
@@ -334,55 +357,89 @@ $("cpBtn").onclick = async () => {
 };
 $("startIn").onchange = e => { if (!S.winners.length && e.target.value) { S.start = e.target.value; save(); render(); } };
 
-/* ---------- GitHub sharing: data is saved in data.json inside your repository ---------- */
-const TKEY = "chitGhToken";
-const getTok = () => { try { return localStorage.getItem(TKEY) || ""; } catch(e) { return ""; } };
-const snap = () => ({ names: S.names, winners: S.winners, month: S.month, paid: S.paid, start: S.start || nowYM(), drawn: S.drawn, namesLocked: S.namesLocked, updated: Date.now() });
+/* ---------- GitHub sharing: encrypted data.json inside your repository ---------- */
+let logged = false, dirty = false, vSet = false;
+const snap = () => ({ names: S.names, winners: S.winners, month: S.month, paid: S.paid, start: S.start || nowYM(), drawn: S.drawn, namesLocked: S.namesLocked, ap: S.pw, tk: ghToken, updated: Date.now() });
 const setSync = t => { $("syncNote").textContent = t; };
 const arr = (v, f) => Array.from({length:N}, (_,i) => (v && v[i] !== undefined) ? v[i] : f);
+const wl = d => Array.isArray(d.winners) ? d.winners : Object.values(d.winners || {});
 const enc = t => btoa(unescape(encodeURIComponent(t)));
 const dec = b => decodeURIComponent(escape(atob(b.replace(/\s/g,""))));
+const te = new TextEncoder();
+const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+async function deriveKey(id, pw, salt) {
+  const base = await crypto.subtle.importKey("raw", te.encode(id.trim().toLowerCase() + ":" + pw), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 150000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function seal(obj, id, pw) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await deriveKey(id, pw, salt), te.encode(JSON.stringify(obj)));
+  return { v: 2, updated: obj.updated, salt: b64(salt), iv: b64(iv), ct: b64(ct) };
+}
+async function openBox(f, id, pw) {
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(f.iv) }, await deriveKey(id, pw, unb64(f.salt)), unb64(f.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function slowHash(v) {
+  const base = await crypto.subtle.importKey("raw", te.encode(v), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: te.encode("chitfund-admin-v1"), iterations: 150000, hash: "SHA-256" }, base, 256);
+  return [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2,"0")).join("");
+}
 const api = (method, body, path) => fetch("https://api.github.com/repos/" + CLOUD.owner + "/" + CLOUD.repo + (path === undefined ? "/contents/" + CLOUD.file : path), { method, cache: "no-store", headers: { Authorization: "Bearer " + ghToken, Accept: "application/vnd.github+json" }, body: body ? JSON.stringify(body) : undefined });
 async function getFile() { const r = await api("GET"); if (r.status === 404) { ghSha = ""; return null; } if (!r.ok) throw r.status; const j = await r.json(); ghSha = j.sha; return j; }
 async function putFile() {
-  const content = enc(JSON.stringify(snap(), null, 1));
-  for (let t = 0; t < 2; t++) {
+  if (!S.memId || !S.memPw) throw "no login";
+  for (let t = 0; t < 3; t++) {
+    const content = enc(JSON.stringify(await seal(snap(), S.memId, S.memPw), null, 1));
     const r = await api("PUT", { message: "Chit update " + new Date().toISOString(), content, ...(ghSha ? { sha: ghSha } : {}) });
-    if (r.ok) { ghSha = (await r.json()).content.sha; return; }
-    if (r.status === 409 || r.status === 422) { await getFile(); continue; }
+    if (r.ok) { ghSha = (await r.json()).content.sha; return true; }
+    if (r.status === 409 || r.status === 422) {
+      const j = await getFile();
+      if (j) { const rd = await openBox(JSON.parse(dec(j.content)), S.memId, S.memPw);
+        if (wl(rd).length > S.winners.length || (rd.month || 1) > S.month) { applyRemote(rd); render(); return false; } }
+      continue;
+    }
     throw r.status;
   }
   throw 409;
 }
-function cloudSoon() { if (!CLOUD.on || !isOrg) return; clearTimeout(pushTimer); pushTimer = setTimeout(cloudPushNow, 1200); }
+function cloudSoon() { if (!CLOUD.on || !logged) return; dirty = true; clearTimeout(pushTimer); pushTimer = setTimeout(cloudPushNow, 1200); }
 async function cloudPushNow() {
-  if (!CLOUD.on || !isOrg) return;
-  if (pushing) { again = true; return; }
-  pushing = true;
-  try { do { again = false; await putFile(); } while (again); setSync("Saved to GitHub at " + new Date().toLocaleTimeString() + ". Members see it in 1 to 2 minutes."); }
-  catch(e) { setSync(e === 401 || e === 403 ? "GitHub rejected the token. Log out and log in with a new token." : "Not saved to GitHub (" + e + "). Check internet and try again."); }
-  pushing = false;
+  if (!CLOUD.on || !logged) return true;
+  clearTimeout(pushTimer);
+  if (pushing) { again = true; return true; }
+  pushing = true; let ok = true;
+  try {
+    do { again = false; ok = await putFile(); } while (again && ok);
+    dirty = false;
+    setSync(ok ? "Saved at " + new Date().toLocaleTimeString() + ". All phones update within a minute." : "Another member's result was saved first. That result is kept.");
+  } catch(e) {
+    ok = false;
+    setSync(e === 401 || e === 403 ? "GitHub token expired. Organizer: use Update GitHub token." : "Not saved (" + (e.message || e) + "). Check internet.");
+  }
+  pushing = false; return ok;
 }
 function applyRemote(d) {
-  S.names = arr(d.names, "Member"); S.paid = arr(d.paid, false);
-  S.winners = Array.isArray(d.winners) ? d.winners : Object.values(d.winners || {});
+  S.names = arr(d.names, "Member"); S.paid = arr(d.paid, false); S.winners = wl(d);
   S.month = d.month || 1; S.start = d.start || S.start; S.drawn = !!d.drawn; S.namesLocked = !!d.namesLocked;
+  if (d.ap) S.pw = d.ap; if (d.tk) ghToken = d.tk;
 }
 async function poll() {
-  if (isOrg) return;
+  if (!logged || pushing || dirty || spinning) return;
   try {
-    const r = await fetch("data.json?t=" + Date.now(), { cache: "no-store" });
-    const d = r.ok ? await r.json() : null;
-    if (d && d.updated !== lastUpdated) {
-      lastUpdated = d.updated; const old = S.winners.length; applyRemote(d); render();
-      if (!firstPull && S.winners.length > old && !$("dlg").open) {
+    const j = await getFile(); if (!j) return;
+    const f = JSON.parse(dec(j.content));
+    if (f.updated !== lastUpdated) {
+      let d; try { d = await openBox(f, S.memId, S.memPw); } catch(e) { try { sessionStorage.setItem("chitMsg", "The login was changed. Please log in again."); } catch(x) {} return location.reload(); }
+      lastUpdated = f.updated; const old = S.winners.length; applyRemote(d); render();
+      if (S.winners.length > old && !$("dlg").open) {
         const w = S.winners[S.winners.length-1];
         $("dMonth").textContent = monthLabel(w.month) + " winner"; $("dName").textContent = S.names[w.idx]; $("dWa").innerHTML = ""; $("dlg").showModal();
       }
     }
-    firstPull = false;
-    setSync(d ? "Live view. Last checked " + new Date().toLocaleTimeString() : "The organizer has not started the chit fund yet.");
-  } catch(e) { setSync("Cannot load the data. Retrying…"); }
+    setSync("Live. Last checked " + new Date().toLocaleTimeString());
+  } catch(e) { setSync(e === 401 || e === 403 ? "GitHub token expired. Ask the organizer to update it." : "Cannot load the data. Retrying…"); }
 }
 async function checkTok(tok) {
   try {
@@ -393,43 +450,80 @@ async function checkTok(tok) {
     return (j.permissions && j.permissions.push === false) ? "Token needs Contents: Read and write permission." : true;
   } catch(e) { return "No internet connection."; }
 }
-function showCloudLogin() {
-  const ov = $("lockOv"), stored = getTok(), setup = !stored || !S.pw;
+function enter() {
+  $("lockOv").classList.remove("show"); $("setupOv").classList.remove("show"); document.body.classList.remove("locked");
+  document.body.classList.toggle("viewer", !isOrg);
+  $("outBtn").style.display = ""; $("admBtn").style.display = ""; $("admBtn").textContent = isOrg ? "Exit organizer tools" : "Organizer tools";
+  render();
+}
+function showCloudLogin(msg) {
+  const ov = $("lockOv");
   document.body.classList.add("locked"); ov.classList.add("show");
-  $("lkTitle").textContent = setup ? "Organizer setup" : "Organizer login";
-  $("lkHelp").textContent = setup ? "Paste your GitHub token and create a password for this device." : "Enter your organizer password. Members can only view.";
-  $("setupOnly").style.display = "none"; $("lkTok").style.display = setup ? "block" : "none"; $("lkPw2").style.display = setup ? "block" : "none"; $("lkCancel").style.display = "block";
-  $("lkTok").value = $("lkPw").value = $("lkPw2").value = ""; $("lkErr").textContent = ""; (setup ? $("lkTok") : $("lkPw")).focus();
+  $("lkTitle").textContent = "Chit Fund Login";
+  $("lkHelp").textContent = "Enter the Login ID and password shared by the organizer.";
+  ["setupOnly","lkTok","lkPw2","lkCancel"].forEach(i => $(i).style.display = "none");
+  $("lkId").style.display = "block"; $("lkSetup").style.display = "block"; $("lkBtn").textContent = "Login";
+  $("lkId").value = $("lkPw").value = ""; $("lkErr").textContent = msg || ""; $("lkId").focus();
   const go = async () => {
-    const pw = $("lkPw").value;
-    if (setup) {
-      const tok = $("lkTok").value.trim();
-      if (!tok) return $("lkErr").textContent = "Paste your GitHub token.";
-      if (pw.length < 4) return $("lkErr").textContent = "Use at least 4 characters for the password.";
-      if (pw !== $("lkPw2").value) return $("lkErr").textContent = "Passwords do not match.";
-      $("lkErr").textContent = "Checking token…";
-      const ok = await checkTok(tok);
-      if (ok !== true) return $("lkErr").textContent = ok;
-      try { localStorage.setItem(TKEY, tok); } catch(e) {}
-      S.pw = await hash(pw);
-    } else {
-      if (await hash(pw) !== S.pw) { $("lkPw").value = ""; return $("lkErr").textContent = "Wrong password."; }
-      ghToken = stored;
-    }
-    try { const j = await getFile(); if (j) applyRemote(JSON.parse(dec(j.content))); } catch(e) { return $("lkErr").textContent = "Could not reach GitHub (" + e + ")."; }
-    isOrg = true; if (!S.start) S.start = nowYM();
-    document.body.classList.remove("viewer","locked"); ov.classList.remove("show"); $("orgBtn").style.display = "none"; $("lkTok").style.display = "none";
-    save(); render();
+    const id = $("lkId").value.trim(), pw = $("lkPw").value;
+    if (!id || !pw) return $("lkErr").textContent = "Enter the Login ID and password.";
+    $("lkErr").textContent = "Checking…";
+    let r; try { r = await fetch("data.json?t=" + Date.now(), { cache: "no-store" }); } catch(e) { return $("lkErr").textContent = "No internet connection."; }
+    if (!r.ok) return $("lkErr").textContent = "The organizer has not started the chit fund yet.";
+    try {
+      const f = await r.json();
+      if (!f.ct) return $("lkErr").textContent = "Data is not protected yet. Organizer: use Organizer setup.";
+      const d = await openBox(f, id, pw);
+      S.memId = id; S.memPw = pw; applyRemote(d); lastUpdated = f.updated; logged = true; isOrg = false; enter(); poll();
+    } catch(e) { $("lkErr").textContent = "Wrong Login ID or password."; }
   };
-  $("lkBtn").onclick = go;
-  $("lkCancel").onclick = () => { ov.classList.remove("show"); document.body.classList.remove("locked"); $("lkTok").style.display = "none"; };
+  $("lkBtn").onclick = go; $("lkSetup").onclick = showOrgSetup;
   ov.onkeydown = e => { if (e.key === "Enter") go(); };
 }
-function logout() { isOrg = false; ghToken = ""; lastUpdated = 0; firstPull = true; document.body.classList.add("viewer"); $("orgBtn").style.display = ""; poll(); render(); }
+function showOrgSetup() {
+  const ov = $("setupOv"), E = $("osErr"); ov.classList.add("show"); E.textContent = "";
+  ["osTok","osMpw","osApw"].forEach(i => $(i).value = ""); $("osMid").value = S.memId || "";
+  $("osCancel").onclick = () => ov.classList.remove("show");
+  $("osBtn").onclick = async () => {
+    const tok = $("osTok").value.trim(), mid = $("osMid").value.trim(), mpw = $("osMpw").value, apw = $("osApw").value;
+    if (!tok || !mid) return E.textContent = "Fill in all the boxes.";
+    if (mpw.length < 4 || apw.length < 4) return E.textContent = "Passwords need at least 4 characters.";
+    if (mpw === apw) return E.textContent = "The organizer password must be different from the member password.";
+    E.textContent = "Checking token…";
+    const ok = await checkTok(tok); if (ok !== true) return E.textContent = ok;
+    try {
+      const j = await getFile();
+      if (j) { const f = JSON.parse(dec(j.content));
+        if (f.ct) { try { applyRemote(await openBox(f, mid, mpw)); } catch(e) { return E.textContent = "data.json already exists with a different Login ID or password. Use the same ones, or delete data.json in the repository to start fresh."; } }
+        else applyRemote(f); }
+    } catch(e) { return E.textContent = "Could not reach GitHub (" + (e.message || e) + ")."; }
+    S.memId = mid; S.memPw = mpw; S.pw = await hash(apw); ghToken = tok; if (!S.start) S.start = nowYM();
+    logged = true; isOrg = true; enter(); save(); cloudPushNow();
+  };
+}
+function logout() { location.reload(); }
 function startCloud() {
-  document.body.classList.add("viewer"); $("orgBtn").style.display = ""; $("orgBtn").onclick = showCloudLogin;
-  $("lockBtn").textContent = "Log out";
-  render(); poll(); setInterval(poll, 30000);
+  document.body.classList.add("viewer");
+  $("outBtn").onclick = logout; $("lockBtn").textContent = "Log out";
+  $("admBtn").onclick = async () => {
+    if (isOrg) isOrg = false;
+    else { if (!S.pw) return alert("The organizer password is not set up yet."); if (!(await askPw("Organizer password"))) return; isOrg = true; }
+    enter();
+  };
+  $("memBtn").style.display = ""; $("tkBtn").style.display = "";
+  $("memBtn").onclick = async () => {
+    const id = prompt("New Member Login ID:", S.memId || ""); if (!id) return;
+    const pw = prompt("New member password (min 4 characters):"); if (!pw || pw.length < 4) return alert("Not changed: password too short.");
+    S.memId = id.trim(); S.memPw = pw; save(); await cloudPushNow(); alert("Member login updated. Tell the members the new ID and password.");
+  };
+  $("tkBtn").onclick = async () => {
+    const t = (prompt("Paste the new GitHub token:") || "").trim(); if (!t) return;
+    const old = ghToken, ok = await checkTok(t);
+    if (ok !== true) { ghToken = old; return alert(ok); }
+    save(); await cloudPushNow(); alert("Token updated for all members.");
+  };
+  let m = ""; try { m = sessionStorage.getItem("chitMsg") || ""; sessionStorage.removeItem("chitMsg"); } catch(e) {}
+  render(); showCloudLogin(m); setInterval(poll, 20000);
 }
 
 if (CLOUD.on) startCloud(); else { render(); showLock(); }
