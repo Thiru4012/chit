@@ -244,13 +244,14 @@ const waButtons = (month, idx, small) => {
          `<a class="${c} alt" target="_blank" rel="noopener" href="${waShare(t)}">${small?"Share":"Share to group / any chat"}</a>`;
 };
 
-let rot = 0, spinning = false;
+let rot = 0, spinning = false, held = null; // held keeps the finished wheel on screen
+const SHOW_MS = 4000;
 const cv = $("wheel"), ctx = cv.getContext("2d");
 
 const remaining = () => S.names.map((n,i)=>i).filter(i => !S.winners.some(w => w.idx === i));
 
 function drawWheel() {
-  const list = remaining(), c = 300, r = 290;
+  const list = held ? held.list : remaining(), c = 300, r = 290;
   ctx.clearRect(0,0,600,600);
   ctx.beginPath(); ctx.arc(c,c,r+8,0,7); ctx.fillStyle="#f0b429"; ctx.fill();
   if (!list.length) { ctx.beginPath(); ctx.arc(c,c,r,0,7); ctx.fillStyle="#183530"; ctx.fill(); ctx.fillStyle="#f6efdc"; ctx.font="28px Georgia"; ctx.textAlign="center"; ctx.fillText("All members have won", c, c); return; }
@@ -265,6 +266,7 @@ function drawWheel() {
     ctx.shadowColor = "rgba(0,0,0,.5)"; ctx.shadowBlur = 4;
     ctx.fillText(S.names[m].slice(0,14), r-22, 9);
     ctx.restore();
+    if (held && m !== held.idx) { ctx.beginPath(); ctx.moveTo(c,c); ctx.arc(c,c,r,a0,a1); ctx.closePath(); ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fill(); }
   });
 }
 
@@ -345,9 +347,10 @@ async function spin() {
     drawWheel();
     $("timer").textContent = p < 1 ? "Spinning… " + Math.ceil((SPIN_MS - (now-t0))/1000) + "s" : "";
     if (p < 1) return requestAnimationFrame(frame);
-    spinning = false; S.drawn = true;
+    S.drawn = true; held = { list, idx: list[k] };
     S.winners.push({ month: S.month, idx: list[k] }); S.winners.sort((a,b) => a.month - b.month);
-    save(); render(); finishSpin(list[k]);
+    save(); drawWheel(); $("timer").textContent = "🎉 Selected: " + S.names[list[k]];
+    setTimeout(() => { spinning = false; render(); finishSpin(list[k]); }, SHOW_MS);
   })(t0);
 }
 
@@ -359,6 +362,7 @@ $("spinnerSel").onchange = e => {
   save(); render();
 };
 $("dClose").onclick = () => $("dlg").close();
+$("dlg").onclose = () => { if (!spinning) { held = null; $("timer").textContent = ""; render(); } };
 $("nextBtn").onclick = () => { S.month = openMonth(); S.paid = S.resume && S.resume.month === S.month ? S.resume.paid : Array(N).fill(false); S.resume = null; S.drawn = false; save(); render(); };
 $("members").onchange = e => { const i = e.target.dataset.i; if (i === undefined) return; S.paid[i] = e.target.checked; save(); render(); };
 $("nameInputs").oninput = e => { const t = e.target.dataset;
