@@ -48,6 +48,12 @@ dialog h3{margin:0 0 6px;font-size:18px;color:var(--mute);font-weight:400}
 dialog .n{font-size:clamp(32px,8vw,48px);color:var(--gold);margin:6px 0}
 dialog .amt{font-size:22px;margin-bottom:18px}
 .full{grid-column:1/-1}
+.viewer .orgonly{display:none}
+a.wa{display:inline-block;text-decoration:none;background:#25d366;color:#052e14;font:600 14px system-ui,sans-serif;border-radius:10px;padding:10px 16px}
+a.wa.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+a.wa.sm{padding:3px 10px;font-size:12px;margin-left:8px}
+.win span{flex:1}.win{align-items:center}
+
 .locked main,.locked .stats,.locked header{filter:blur(14px);pointer-events:none;user-select:none}
 .ov input,#pwDlg input,.set input[type=month]{width:100%;padding:11px;margin:6px 0;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px}
 .ov{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:rgba(8,20,17,.82);font-family:system-ui,sans-serif;padding:16px}
@@ -68,6 +74,8 @@ dialog .amt{font-size:22px;margin-bottom:18px}
 <header>
   <h1>Chit Fund Lucky Draw</h1>
   <p id="sub">10 members · ₹1,000 each month · one winner takes ₹10,000</p>
+  <p class="note" id="syncNote" style="margin:8px 0 0"></p>
+  <button class="ghost" id="orgBtn" style="display:none;margin-top:10px">Organizer login</button>
 </header>
 
 <div class="stats">
@@ -86,12 +94,12 @@ dialog .amt{font-size:22px;margin-bottom:18px}
       <div class="hub">₹10K</div>
     </div>
     <div class="timer" id="timer"></div>
-    <div class="row">
+    <div class="row orgonly">
       <button class="spin" id="spinBtn">Spin (15+ sec)</button>
       <button class="ghost" id="nextBtn" disabled>Start next month</button>
       <button class="ghost" id="undoBtn" disabled>Reset this spin</button>
     </div>
-    <p class="note" style="text-align:center">Spin is enabled only after all 10 members have paid this month's ₹1,000. Past winners leave the wheel but keep paying.</p>
+    <p class="note orgonly" style="text-align:center">Spin is enabled only after all 10 members have paid this month's ₹1,000. Past winners leave the wheel but keep paying.</p>
   </section>
 
   <section class="panel">
@@ -110,8 +118,8 @@ dialog .amt{font-size:22px;margin-bottom:18px}
     <div id="winners"><p class="note">No winner yet.</p></div>
   </section>
 
-  <section class="panel">
-    <h2>Member names</h2>
+  <section class="panel orgonly">
+    <h2>Member names &amp; mobile numbers</h2>
     <p class="note" id="nlNote" style="margin:-6px 0 10px"></p>
     <div class="names" id="nameInputs"></div>
     <div class="set" style="margin-top:14px"><label for="startIn">Starting month (locked after first spin)</label>
@@ -123,10 +131,12 @@ dialog .amt{font-size:22px;margin-bottom:18px}
 <div class="ov" id="lockOv"><div class="box">
   <h2 id="lkTitle">Unlock</h2><p id="lkHelp"></p>
   <div id="setupOnly"><label for="lkStart" style="font-size:13px;color:var(--mute)">Starting month</label><input type="month" id="lkStart"></div>
+  <input type="password" id="lkTok" placeholder="GitHub token (github_pat_…)" autocomplete="off" style="display:none">
   <input type="password" id="lkPw" placeholder="Password" autocomplete="off">
   <input type="password" id="lkPw2" placeholder="Confirm password" autocomplete="off">
   <div class="err" id="lkErr"></div>
   <button class="spin" id="lkBtn" style="width:100%;font-size:16px;padding:12px">Continue</button>
+  <button class="ghost" id="lkCancel" style="width:100%;margin-top:8px;display:none">View only</button>
 </div></div>
 
 <dialog id="pwDlg">
@@ -140,17 +150,23 @@ dialog .amt{font-size:22px;margin-bottom:18px}
   <h3 id="dMonth"></h3>
   <div class="n" id="dName"></div>
   <div class="amt">wins ₹10,000</div>
+  <div class="row" id="dWa" style="margin:0 0 16px"></div>
   <button class="spin" id="dClose">Great!</button>
 </dialog>
 
 <script>
+// GitHub sharing turns on by itself when the page is opened from your GitHub Pages link (https://USER.github.io/REPO/).
+const _h = location.hostname, _seg = location.pathname.split("/")[1] || "";
+const CLOUD = { on: _h.endsWith(".github.io"), owner: _h.split(".")[0], repo: (_seg && !_seg.endsWith(".html")) ? _seg : _h, file: "data.json" };
+let isOrg = !CLOUD.on, ghToken = "", ghSha = "", pushTimer = 0, lastUpdated = 0, firstPull = true, pushing = false, again = false;
 const N = 10, AMOUNT = 1000, POOL = N * AMOUNT, SPIN_MS = 16000, KEY = "chitFundV1";
 const COLORS = ["#e2574c","#f0b429","#2a9d8f","#6a8fd8","#c06bd1","#58b368","#e98a3c","#d95f8f","#4aa8c9","#9aa63a"];
 const $ = id => document.getElementById(id);
 
-let S = { namesLocked: false, pw: "", start: "", names: Array.from({length:N},(_,i)=>"Member "+(i+1)), winners: [], month: 1, paid: Array(N).fill(false), drawn: false };
+let S = { phones: Array(10).fill(""), namesLocked: false, pw: "", start: "", names: Array.from({length:N},(_,i)=>"Member "+(i+1)), winners: [], month: 1, paid: Array(N).fill(false), drawn: false };
 try { const t = JSON.parse(localStorage.getItem(KEY)); if (t && t.names && t.names.length === N) S = Object.assign(S, t); } catch(e){}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
+if (!Array.isArray(S.phones) || S.phones.length !== N) S.phones = Array(N).fill("");
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} cloudSoon(); };
 
 
 const hash = async v => { try { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("chit"+v)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""); } catch(e) { let h=5381; for (const ch of "chit"+v) h=(h*33)^ch.charCodeAt(0); return "f"+(h>>>0).toString(16); } };
@@ -193,6 +209,18 @@ function showLock() {
   ov.onkeydown = e => { if (e.key === "Enter") go(); };
 }
 
+
+const waNum = i => { const d = (S.phones[i]||"").replace(/\D/g,""); return d.length === 10 ? "91"+d : (d.length >= 11 ? d : ""); };
+const winText = (month, idx) => `🎉 *Chit Fund Draw – ${monthLabel(month)}*\n\nWinner: *${S.names[idx]}*\nAmount: *₹${POOL.toLocaleString("en-IN")}*\nMonth ${month} of ${N}\n\n` +
+  `Reminder: every member, including past winners, pays ₹${AMOUNT.toLocaleString("en-IN")} each month.` + (month < N ? `\nNext draw: ${monthLabel(month+1)}` : `\nThis was the final draw. 🙏`);
+const waLink = (num, text) => "https://wa.me/" + num + "?text=" + encodeURIComponent(text);
+const waShare = text => "https://wa.me/?text=" + encodeURIComponent(text);
+const waButtons = (month, idx, small) => {
+  const t = winText(month, idx), n = waNum(idx), c = small ? "wa sm" : "wa";
+  return (n ? `<a class="${c}" target="_blank" rel="noopener" href="${waLink(n,t)}">${small?"WhatsApp":"Send to winner"}</a>` : "") +
+         `<a class="${c} alt" target="_blank" rel="noopener" href="${waShare(t)}">${small?"Share":"Share to group / any chat"}</a>`;
+};
+
 let rot = 0, spinning = false;
 const cv = $("wheel"), ctx = cv.getContext("2d");
 
@@ -230,23 +258,23 @@ function render() {
 
   $("members").innerHTML = S.names.map((n,i) => {
     const won = S.winners.find(w => w.idx === i);
-    return `<li class="m"><label><input type="checkbox" data-i="${i}" ${S.paid[i]?"checked":""}><span class="${S.paid[i]?"paid":""}">${esc(n)}</span></label>${won?`<span class="tag">Won M${won.month}</span>`:""}</li>`;
+    return `<li class="m"><label><input type="checkbox" data-i="${i}" ${S.paid[i]?"checked":""} ${isOrg?"":"disabled"}><span class="${S.paid[i]?"paid":""}">${esc(n)}</span></label>${won?`<span class="tag">Won M${won.month}</span>`:""}</li>`;
   }).join("");
 
   $("winners").innerHTML = S.winners.length
-    ? S.winners.map(w => `<div class="win"><span>${monthLabel(w.month)}: ${esc(S.names[w.idx])}</span><b>₹10,000</b></div>`).join("")
+    ? S.winners.map(w => `<div class="win"><span>${monthLabel(w.month)}: ${esc(S.names[w.idx])}</span><b>₹10,000</b>${isOrg?waButtons(w.month,w.idx,true):""}</div>`).join("")
     : '<p class="note">No winner yet.</p>';
 
-  $("nameInputs").innerHTML = S.names.map((n,i) => `<input value="${esc(n)}" data-n="${i}" maxlength="14" aria-label="Member ${i+1} name" ${S.namesLocked||spinning?"disabled":""}>`).join("");
+  $("nameInputs").innerHTML = S.names.map((n,i) => { const d = S.namesLocked||spinning?"disabled":""; return `<input value="${esc(n)}" data-n="${i}" maxlength="14" aria-label="Member ${i+1} name" ${d}><input type="tel" inputmode="tel" value="${esc(S.phones[i])}" data-p="${i}" maxlength="15" placeholder="Mobile number" aria-label="Member ${i+1} mobile" ${d}>`; }).join("");
   $("nlBtn").textContent = S.namesLocked ? "Unlock names" : "Lock names";
   $("nlBtn").disabled = spinning;
-  $("nlNote").textContent = S.namesLocked ? "🔒 Names are locked. Unlock with the password to edit." : "Edit names, then press Lock names. They also lock automatically on every spin.";
+  $("nlNote").textContent = S.namesLocked ? "🔒 Names are locked. Unlock with the password to edit." : "Add 10-digit mobile numbers (91 is added automatically; type full number with country code for other countries). Then press Lock names. They also lock automatically on every spin.";
 
   const allPaid = paidCount === N;
   $("spinBtn").disabled = spinning || S.drawn || !allPaid || !remaining().length;
   $("nextBtn").disabled = spinning || !S.drawn || !remaining().length || S.month >= N;
   $("undoBtn").disabled = spinning || !S.drawn;
-  $("payNote").textContent = allPaid ? "All paid. Ready to spin." : "Tick each member once they pay ₹1,000.";
+  $("payNote").textContent = !isOrg ? "Payment status is updated by the organizer." : allPaid ? "All paid. Ready to spin." : "Tick each member once they pay ₹1,000.";
   drawWheel();
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -273,6 +301,7 @@ function spin() {
     save(); render();
     $("dMonth").textContent = monthLabel(S.month) + " winner";
     $("dName").textContent = S.names[list[k]];
+    $("dWa").innerHTML = waButtons(S.month, list[k]) + (waNum(list[k]) ? "" : '<p class="note" style="width:100%">No mobile number saved for this member, use Share instead.</p>');
     $("dlg").showModal();
   })(t0);
 }
@@ -281,16 +310,18 @@ $("spinBtn").onclick = spin;
 $("dClose").onclick = () => $("dlg").close();
 $("nextBtn").onclick = () => { S.month++; S.paid = Array(N).fill(false); S.drawn = false; save(); render(); };
 $("members").onchange = e => { const i = e.target.dataset.i; if (i === undefined) return; S.paid[i] = e.target.checked; save(); render(); };
-$("nameInputs").oninput = e => { const i = e.target.dataset.n; if (i === undefined) return; S.names[i] = e.target.value.trim() || "Member " + (+i+1); save(); drawWheel(); };
+$("nameInputs").oninput = e => { const t = e.target.dataset;
+  if (t.p !== undefined) { S.phones[t.p] = e.target.value.replace(/[^\d+ ]/g,""); save(); return; }
+  if (t.n === undefined) return; S.names[t.n] = e.target.value.trim() || "Member " + (+t.n+1); save(); drawWheel(); };
 $("nameInputs").onchange = render;
 $("undoBtn").onclick = async () => {
   if (!S.drawn || !(await askPw("Password to reset this month's spin"))) return;
   S.winners = S.winners.filter(w => w.month !== S.month); S.drawn = false; save(); render();
 };
 $("resetBtn").onclick = async () => {
-  if (await askPw("Password to erase ALL data") && confirm("Erase names, payments, winners and password?")) { try { localStorage.removeItem(KEY); } catch(e){} location.reload(); }
+  if (await askPw("Password to erase ALL data") && confirm("Erase names, payments, winners and password?")) { if (CLOUD.on) { S.winners = []; S.paid = Array(N).fill(false); S.month = 1; S.drawn = false; S.namesLocked = false; S.names = Array.from({length:N},(_,i)=>"Member "+(i+1)); await cloudPushNow(); } try { localStorage.removeItem(KEY); } catch(e){} location.reload(); }
 };
-$("lockBtn").onclick = showLock;
+$("lockBtn").onclick = () => CLOUD.on ? logout() : showLock();
 $("nlBtn").onclick = async () => {
   if (S.namesLocked) { if (!(await askPw("Password to unlock names"))) return; S.namesLocked = false; }
   else S.namesLocked = true;
@@ -303,8 +334,105 @@ $("cpBtn").onclick = async () => {
 };
 $("startIn").onchange = e => { if (!S.winners.length && e.target.value) { S.start = e.target.value; save(); render(); } };
 
-render();
-showLock();
+/* ---------- GitHub sharing: data is saved in data.json inside your repository ---------- */
+const TKEY = "chitGhToken";
+const getTok = () => { try { return localStorage.getItem(TKEY) || ""; } catch(e) { return ""; } };
+const snap = () => ({ names: S.names, winners: S.winners, month: S.month, paid: S.paid, start: S.start || nowYM(), drawn: S.drawn, namesLocked: S.namesLocked, updated: Date.now() });
+const setSync = t => { $("syncNote").textContent = t; };
+const arr = (v, f) => Array.from({length:N}, (_,i) => (v && v[i] !== undefined) ? v[i] : f);
+const enc = t => btoa(unescape(encodeURIComponent(t)));
+const dec = b => decodeURIComponent(escape(atob(b.replace(/\s/g,""))));
+const api = (method, body, path) => fetch("https://api.github.com/repos/" + CLOUD.owner + "/" + CLOUD.repo + (path || "/contents/" + CLOUD.file), { method, cache: "no-store", headers: { Authorization: "Bearer " + ghToken, Accept: "application/vnd.github+json" }, body: body ? JSON.stringify(body) : undefined });
+async function getFile() { const r = await api("GET"); if (r.status === 404) { ghSha = ""; return null; } if (!r.ok) throw r.status; const j = await r.json(); ghSha = j.sha; return j; }
+async function putFile() {
+  const content = enc(JSON.stringify(snap(), null, 1));
+  for (let t = 0; t < 2; t++) {
+    const r = await api("PUT", { message: "Chit update " + new Date().toISOString(), content, ...(ghSha ? { sha: ghSha } : {}) });
+    if (r.ok) { ghSha = (await r.json()).content.sha; return; }
+    if (r.status === 409 || r.status === 422) { await getFile(); continue; }
+    throw r.status;
+  }
+  throw 409;
+}
+function cloudSoon() { if (!CLOUD.on || !isOrg) return; clearTimeout(pushTimer); pushTimer = setTimeout(cloudPushNow, 1200); }
+async function cloudPushNow() {
+  if (!CLOUD.on || !isOrg) return;
+  if (pushing) { again = true; return; }
+  pushing = true;
+  try { do { again = false; await putFile(); } while (again); setSync("Saved to GitHub at " + new Date().toLocaleTimeString() + ". Members see it in 1 to 2 minutes."); }
+  catch(e) { setSync(e === 401 || e === 403 ? "GitHub rejected the token. Log out and log in with a new token." : "Not saved to GitHub (" + e + "). Check internet and try again."); }
+  pushing = false;
+}
+function applyRemote(d) {
+  S.names = arr(d.names, "Member"); S.paid = arr(d.paid, false);
+  S.winners = Array.isArray(d.winners) ? d.winners : Object.values(d.winners || {});
+  S.month = d.month || 1; S.start = d.start || S.start; S.drawn = !!d.drawn; S.namesLocked = !!d.namesLocked;
+}
+async function poll() {
+  if (isOrg) return;
+  try {
+    const r = await fetch("data.json?t=" + Date.now(), { cache: "no-store" });
+    const d = r.ok ? await r.json() : null;
+    if (d && d.updated !== lastUpdated) {
+      lastUpdated = d.updated; const old = S.winners.length; applyRemote(d); render();
+      if (!firstPull && S.winners.length > old && !$("dlg").open) {
+        const w = S.winners[S.winners.length-1];
+        $("dMonth").textContent = monthLabel(w.month) + " winner"; $("dName").textContent = S.names[w.idx]; $("dWa").innerHTML = ""; $("dlg").showModal();
+      }
+    }
+    firstPull = false;
+    setSync(d ? "Live view. Last checked " + new Date().toLocaleTimeString() : "The organizer has not started the chit fund yet.");
+  } catch(e) { setSync("Cannot load the data. Retrying…"); }
+}
+async function checkTok(tok) {
+  try {
+    ghToken = tok; const r = await api("GET", null, "");
+    if (r.status === 401) return "Token is not valid.";
+    if (r.status === 404) return "Token cannot see this repository. Select it when creating the token.";
+    const j = await r.json();
+    return (j.permissions && j.permissions.push) ? true : "Token needs Contents: Read and write permission.";
+  } catch(e) { return "No internet connection."; }
+}
+function showCloudLogin() {
+  const ov = $("lockOv"), stored = getTok(), setup = !stored || !S.pw;
+  document.body.classList.add("locked"); ov.classList.add("show");
+  $("lkTitle").textContent = setup ? "Organizer setup" : "Organizer login";
+  $("lkHelp").textContent = setup ? "Paste your GitHub token and create a password for this device." : "Enter your organizer password. Members can only view.";
+  $("setupOnly").style.display = "none"; $("lkTok").style.display = setup ? "block" : "none"; $("lkPw2").style.display = setup ? "block" : "none"; $("lkCancel").style.display = "block";
+  $("lkTok").value = $("lkPw").value = $("lkPw2").value = ""; $("lkErr").textContent = ""; (setup ? $("lkTok") : $("lkPw")).focus();
+  const go = async () => {
+    const pw = $("lkPw").value;
+    if (setup) {
+      const tok = $("lkTok").value.trim();
+      if (!tok) return $("lkErr").textContent = "Paste your GitHub token.";
+      if (pw.length < 4) return $("lkErr").textContent = "Use at least 4 characters for the password.";
+      if (pw !== $("lkPw2").value) return $("lkErr").textContent = "Passwords do not match.";
+      $("lkErr").textContent = "Checking token…";
+      const ok = await checkTok(tok);
+      if (ok !== true) return $("lkErr").textContent = ok;
+      try { localStorage.setItem(TKEY, tok); } catch(e) {}
+      S.pw = await hash(pw);
+    } else {
+      if (await hash(pw) !== S.pw) { $("lkPw").value = ""; return $("lkErr").textContent = "Wrong password."; }
+      ghToken = stored;
+    }
+    try { const j = await getFile(); if (j) applyRemote(JSON.parse(dec(j.content))); } catch(e) { return $("lkErr").textContent = "Could not reach GitHub (" + e + ")."; }
+    isOrg = true; if (!S.start) S.start = nowYM();
+    document.body.classList.remove("viewer","locked"); ov.classList.remove("show"); $("orgBtn").style.display = "none"; $("lkTok").style.display = "none";
+    save(); render();
+  };
+  $("lkBtn").onclick = go;
+  $("lkCancel").onclick = () => { ov.classList.remove("show"); document.body.classList.remove("locked"); $("lkTok").style.display = "none"; };
+  ov.onkeydown = e => { if (e.key === "Enter") go(); };
+}
+function logout() { isOrg = false; ghToken = ""; lastUpdated = 0; firstPull = true; document.body.classList.add("viewer"); $("orgBtn").style.display = ""; poll(); render(); }
+function startCloud() {
+  document.body.classList.add("viewer"); $("orgBtn").style.display = ""; $("orgBtn").onclick = showCloudLogin;
+  $("lockBtn").textContent = "Log out";
+  render(); poll(); setInterval(poll, 30000);
+}
+
+if (CLOUD.on) startCloud(); else { render(); showLock(); }
 </script>
 </body>
 </html>
