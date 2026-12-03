@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chit Fund Spin Wheel</title>
+<style>
+:root{--bg:#10231f;--bg2:#183530;--ink:#f6efdc;--mute:#a9b9b0;--gold:#f0b429;--rose:#e2574c;--card:#1a3a34;--line:#2c5a50}
+*{box-sizing:border-box}
+body{margin:0;font-family:Georgia,"Times New Roman",serif;color:var(--ink);background:radial-gradient(circle at 20% 0,var(--bg2),var(--bg) 60%) fixed;min-height:100vh}
+header{text-align:center;padding:28px 16px 8px}
+h1{margin:0;font-size:clamp(26px,5vw,42px);letter-spacing:.5px}
+header p{margin:6px 0 0;color:var(--mute);font-family:system-ui,sans-serif}
+.stats{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:14px;font-family:system-ui,sans-serif}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 18px;text-align:center}
+.stat b{display:block;font-size:20px;color:var(--gold);font-family:Georgia,serif}
+.stat span{font-size:13px;color:var(--mute)}
+main{display:grid;grid-template-columns:1.2fr 1fr;gap:20px;max-width:1100px;margin:0 auto;padding:10px 16px 40px}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;font-family:system-ui,sans-serif}
+.panel h2{margin:0 0 12px;font:600 20px Georgia,serif}
+.wheelbox{position:relative;width:min(100%,440px);margin:0 auto}
+canvas{width:100%;height:auto;display:block;filter:drop-shadow(0 10px 24px rgba(0,0,0,.5))}
+.pointer{position:absolute;top:-6px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-top:34px solid var(--rose);filter:drop-shadow(0 3px 3px rgba(0,0,0,.5));z-index:2}
+.hub{position:absolute;inset:0;margin:auto;width:70px;height:70px;border-radius:50%;background:var(--gold);border:5px solid var(--bg);display:grid;place-items:center;font:700 13px Georgia,serif;color:var(--bg)}
+button{font:600 15px system-ui,sans-serif;border:0;border-radius:10px;padding:12px 20px;cursor:pointer;transition:transform .15s,opacity .15s}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.spin{background:var(--gold);color:#2a1d00;font-size:18px;padding:14px 38px}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.row{display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap}
+.timer{text-align:center;color:var(--mute);margin-top:10px;min-height:20px}
+.names{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.names input{width:100%;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:14px}
+ul{list-style:none;margin:0;padding:0}
+li.m{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);font-size:15px}
+li.m label{flex:1;display:flex;align-items:center;gap:10px;cursor:pointer}
+li.m input{width:18px;height:18px;accent-color:var(--gold)}
+.tag{font-size:12px;padding:2px 8px;border-radius:20px;background:var(--gold);color:#2a1d00}
+.paid{text-decoration:line-through;color:var(--mute)}
+.win{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed var(--line)}
+.win b{color:var(--gold)}
+.note{color:var(--mute);font-size:13px;margin:10px 0 0}
+dialog{border:0;border-radius:20px;background:var(--bg);color:var(--ink);text-align:center;padding:34px 40px;border:2px solid var(--gold);font-family:Georgia,serif}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+dialog h3{margin:0 0 6px;font-size:18px;color:var(--mute);font-weight:400}
+dialog .n{font-size:clamp(32px,8vw,48px);color:var(--gold);margin:6px 0}
+dialog .amt{font-size:22px;margin-bottom:18px}
+.full{grid-column:1/-1}
+.locked main,.locked .stats,.locked header{filter:blur(14px);pointer-events:none;user-select:none}
+.ov input,#pwDlg input,.set input[type=month]{width:100%;padding:11px;margin:6px 0;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px}
+.ov{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:rgba(8,20,17,.82);font-family:system-ui,sans-serif;padding:16px}
+.ov.show{display:grid}
+.ov .box,#pwDlg{background:var(--bg);border:2px solid var(--gold);border-radius:18px;padding:26px;width:min(92vw,380px);text-align:left;color:var(--ink)}
+.ov h2,#pwDlg h3{margin:0 0 6px;font:600 22px Georgia,serif;color:var(--gold)}
+.ov p{color:var(--mute);font-size:13px;margin:4px 0 10px}
+.err{color:#ff8a80;font-size:13px;min-height:18px}
+.danger{background:var(--rose);color:#fff}
+.sch li{display:flex;justify-content:space-between;padding:8px 4px;border-bottom:1px solid var(--line);font-size:15px}
+.sch li.cur{background:rgba(240,180,41,.12);border-radius:8px}
+.sch .d{color:var(--mute)}
+.set label{font-size:13px;color:var(--mute)}
+
+</style>
+</head>
+<body>
+<header>
+  <h1>Chit Fund Lucky Draw</h1>
+  <p id="sub">10 members · ₹1,000 each month · one winner takes ₹10,000</p>
+</header>
+
+<div class="stats">
+  <div class="stat"><b id="sMonth">1</b><span id="sMonthN">Month</span></div>
+  <div class="stat"><b id="sPaid">0 / 10</b><span>Paid this month</span></div>
+  <div class="stat"><b id="sPool">₹0</b><span>Collected</span></div>
+  <div class="stat"><b id="sLeft">10</b><span>Left on wheel</span></div>
+</div>
+
+<main>
+  <section class="panel">
+    <h2>Spin the wheel</h2>
+    <div class="wheelbox">
+      <div class="pointer"></div>
+      <canvas id="wheel" width="600" height="600"></canvas>
+      <div class="hub">₹10K</div>
+    </div>
+    <div class="timer" id="timer"></div>
+    <div class="row">
+      <button class="spin" id="spinBtn">Spin (15+ sec)</button>
+      <button class="ghost" id="nextBtn" disabled>Start next month</button>
+      <button class="ghost" id="undoBtn" disabled>Reset this spin</button>
+    </div>
+    <p class="note" style="text-align:center">Spin is enabled only after all 10 members have paid this month's ₹1,000. Past winners leave the wheel but keep paying.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Members &amp; payments</h2>
+    <ul id="members"></ul>
+    <p class="note" id="payNote">Tick each member once they pay ₹1,000.</p>
+  </section>
+
+  <section class="panel">
+    <h2>10-month schedule</h2>
+    <ul class="sch" id="schedule"></ul>
+  </section>
+
+  <section class="panel">
+    <h2>Winners so far</h2>
+    <div id="winners"><p class="note">No winner yet.</p></div>
+  </section>
+
+  <section class="panel">
+    <h2>Member names</h2>
+    <p class="note" id="nlNote" style="margin:-6px 0 10px"></p>
+    <div class="names" id="nameInputs"></div>
+    <div class="set" style="margin-top:14px"><label for="startIn">Starting month (locked after first spin)</label>
+    <input type="month" id="startIn"></div>
+    <div class="row"><button class="ghost" id="nlBtn">Lock names</button><button class="ghost" id="lockBtn">Lock app</button><button class="ghost" id="cpBtn">Change password</button><button class="danger" id="resetBtn">Reset whole chit</button></div>
+  </section>
+</main>
+
+<div class="ov" id="lockOv"><div class="box">
+  <h2 id="lkTitle">Unlock</h2><p id="lkHelp"></p>
+  <div id="setupOnly"><label for="lkStart" style="font-size:13px;color:var(--mute)">Starting month</label><input type="month" id="lkStart"></div>
+  <input type="password" id="lkPw" placeholder="Password" autocomplete="off">
+  <input type="password" id="lkPw2" placeholder="Confirm password" autocomplete="off">
+  <div class="err" id="lkErr"></div>
+  <button class="spin" id="lkBtn" style="width:100%;font-size:16px;padding:12px">Continue</button>
+</div></div>
+
+<dialog id="pwDlg">
+  <h3 id="pwMsg">Enter password</h3>
+  <input type="password" id="pwIn" autocomplete="off">
+  <div class="err" id="pwErr"></div>
+  <div class="row" style="margin-top:6px"><button class="ghost" id="pwNo">Cancel</button><button class="spin" id="pwYes" style="padding:10px 24px;font-size:15px">Confirm</button></div>
+</dialog>
+
+<dialog id="dlg">
+  <h3 id="dMonth"></h3>
+  <div class="n" id="dName"></div>
+  <div class="amt">wins ₹10,000</div>
+  <button class="spin" id="dClose">Great!</button>
+</dialog>
+
+<script>
+const N = 10, AMOUNT = 1000, POOL = N * AMOUNT, SPIN_MS = 16000, KEY = "chitFundV1";
+const COLORS = ["#e2574c","#f0b429","#2a9d8f","#6a8fd8","#c06bd1","#58b368","#e98a3c","#d95f8f","#4aa8c9","#9aa63a"];
+const $ = id => document.getElementById(id);
+
+let S = { namesLocked: false, pw: "", start: "", names: Array.from({length:N},(_,i)=>"Member "+(i+1)), winners: [], month: 1, paid: Array(N).fill(false), drawn: false };
+try { const t = JSON.parse(localStorage.getItem(KEY)); if (t && t.names && t.names.length === N) S = Object.assign(S, t); } catch(e){}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
+
+
+const hash = async v => { try { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("chit"+v)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""); } catch(e) { let h=5381; for (const ch of "chit"+v) h=(h*33)^ch.charCodeAt(0); return "f"+(h>>>0).toString(16); } };
+const nowYM = () => { const d = new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0"); };
+const monthLabel = n => { const [y,m] = (S.start||nowYM()).split("-").map(Number); return new Date(y, m-1+n-1, 1).toLocaleString("en-IN",{month:"long",year:"numeric"}); };
+
+function askPw(msg) {
+  return new Promise(res => {
+    const d = $("pwDlg"), inp = $("pwIn");
+    $("pwMsg").textContent = msg || "Enter password"; inp.value = ""; $("pwErr").textContent = "";
+    const done = v => { d.close(); $("pwYes").onclick = $("pwNo").onclick = null; res(v); };
+    $("pwNo").onclick = () => done(false);
+    $("pwYes").onclick = async () => { if (await hash(inp.value) === S.pw) done(true); else { $("pwErr").textContent = "Wrong password."; inp.value = ""; inp.focus(); } };
+    inp.onkeydown = e => { if (e.key === "Enter") $("pwYes").click(); };
+    d.showModal(); inp.focus();
+  });
+}
+
+function showLock() {
+  const ov = $("lockOv"), setup = !S.pw;
+  document.body.classList.add("locked"); ov.classList.add("show");
+  $("lkTitle").textContent = setup ? "Set up your chit fund" : "Chit fund is locked";
+  $("lkHelp").textContent = setup ? "Choose the starting month and create a password. Only people with this password can open or change the data." : "Enter the password to open the data.";
+  $("setupOnly").style.display = setup ? "block" : "none";
+  $("lkPw2").style.display = setup ? "block" : "none";
+  $("lkStart").value = S.start || nowYM();
+  $("lkPw").value = $("lkPw2").value = ""; $("lkErr").textContent = "";
+  $("lkPw").focus();
+  const go = async () => {
+    const pw = $("lkPw").value;
+    if (setup) {
+      if (pw.length < 4) return $("lkErr").textContent = "Use at least 4 characters.";
+      if (pw !== $("lkPw2").value) return $("lkErr").textContent = "Passwords do not match.";
+      if (!$("lkStart").value) return $("lkErr").textContent = "Pick a starting month.";
+      S.pw = await hash(pw); S.start = $("lkStart").value; save();
+    } else if (await hash(pw) !== S.pw) { $("lkPw").value = ""; return $("lkErr").textContent = "Wrong password."; }
+    ov.classList.remove("show"); document.body.classList.remove("locked"); render();
+  };
+  $("lkBtn").onclick = go;
+  ov.onkeydown = e => { if (e.key === "Enter") go(); };
+}
+
+let rot = 0, spinning = false;
+const cv = $("wheel"), ctx = cv.getContext("2d");
+
+const remaining = () => S.names.map((n,i)=>i).filter(i => !S.winners.some(w => w.idx === i));
+
+function drawWheel() {
+  const list = remaining(), c = 300, r = 290;
+  ctx.clearRect(0,0,600,600);
+  ctx.beginPath(); ctx.arc(c,c,r+8,0,7); ctx.fillStyle="#f0b429"; ctx.fill();
+  if (!list.length) { ctx.beginPath(); ctx.arc(c,c,r,0,7); ctx.fillStyle="#183530"; ctx.fill(); ctx.fillStyle="#f6efdc"; ctx.font="28px Georgia"; ctx.textAlign="center"; ctx.fillText("All members have won", c, c); return; }
+  const seg = 2*Math.PI/list.length;
+  list.forEach((m,k) => {
+    const a0 = rot + k*seg, a1 = a0 + seg;
+    ctx.beginPath(); ctx.moveTo(c,c); ctx.arc(c,c,r,a0,a1); ctx.closePath();
+    ctx.fillStyle = COLORS[m % COLORS.length]; ctx.fill();
+    ctx.strokeStyle = "#10231f"; ctx.lineWidth = 3; ctx.stroke();
+    ctx.save(); ctx.translate(c,c); ctx.rotate(a0 + seg/2);
+    ctx.textAlign = "right"; ctx.fillStyle = "#fff"; ctx.font = "bold 26px system-ui,sans-serif";
+    ctx.shadowColor = "rgba(0,0,0,.5)"; ctx.shadowBlur = 4;
+    ctx.fillText(S.names[m].slice(0,14), r-22, 9);
+    ctx.restore();
+  });
+}
+
+function render() {
+  const paidCount = S.paid.filter(Boolean).length;
+  $("sMonth").textContent = S.month <= N ? monthLabel(S.month) : "Done";
+  $("sMonthN").textContent = "Month " + Math.min(S.month,N) + " of " + N;
+  $("startIn").value = S.start || nowYM(); $("startIn").disabled = S.winners.length > 0;
+  $("schedule").innerHTML = Array.from({length:N},(_,i)=>{ const m=i+1, w=S.winners.find(x=>x.month===m);
+    return `<li class="${m===S.month&&!w?"cur":""}"><span>${m}. ${monthLabel(m)}</span><span class="${w?"":"d"}">${w?esc(S.names[w.idx])+" ✓":(m===S.month?"Current":"Upcoming")}</span></li>`; }).join("");
+  $("sPaid").textContent = paidCount + " / " + N;
+  $("sPool").textContent = "₹" + (paidCount*AMOUNT).toLocaleString("en-IN");
+  $("sLeft").textContent = remaining().length;
+
+  $("members").innerHTML = S.names.map((n,i) => {
+    const won = S.winners.find(w => w.idx === i);
+    return `<li class="m"><label><input type="checkbox" data-i="${i}" ${S.paid[i]?"checked":""}><span class="${S.paid[i]?"paid":""}">${esc(n)}</span></label>${won?`<span class="tag">Won M${won.month}</span>`:""}</li>`;
+  }).join("");
+
+  $("winners").innerHTML = S.winners.length
+    ? S.winners.map(w => `<div class="win"><span>${monthLabel(w.month)}: ${esc(S.names[w.idx])}</span><b>₹10,000</b></div>`).join("")
+    : '<p class="note">No winner yet.</p>';
+
+  $("nameInputs").innerHTML = S.names.map((n,i) => `<input value="${esc(n)}" data-n="${i}" maxlength="14" aria-label="Member ${i+1} name" ${S.namesLocked||spinning?"disabled":""}>`).join("");
+  $("nlBtn").textContent = S.namesLocked ? "Unlock names" : "Lock names";
+  $("nlBtn").disabled = spinning;
+  $("nlNote").textContent = S.namesLocked ? "🔒 Names are locked. Unlock with the password to edit." : "Edit names, then press Lock names. They also lock automatically on every spin.";
+
+  const allPaid = paidCount === N;
+  $("spinBtn").disabled = spinning || S.drawn || !allPaid || !remaining().length;
+  $("nextBtn").disabled = spinning || !S.drawn || !remaining().length || S.month >= N;
+  $("undoBtn").disabled = spinning || !S.drawn;
+  $("payNote").textContent = allPaid ? "All paid. Ready to spin." : "Tick each member once they pay ₹1,000.";
+  drawWheel();
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function spin() {
+  const list = remaining(); if (!list.length) return;
+  S.namesLocked = true; save(); spinning = true; render();
+  const seg = 2*Math.PI/list.length;
+  const k = Math.floor(Math.random()*list.length);
+  const jitter = (Math.random()-0.5)*seg*0.7;
+  const target = -Math.PI/2 - (k+0.5)*seg + jitter;
+  const twoPi = 2*Math.PI;
+  const delta = (((target - rot) % twoPi) + twoPi) % twoPi + twoPi*8;
+  const start = rot, t0 = performance.now();
+  (function frame(now) {
+    const p = Math.min((now - t0)/SPIN_MS, 1);
+    const e = 1 - Math.pow(1-p, 4);
+    rot = start + delta*e;
+    drawWheel();
+    $("timer").textContent = p < 1 ? "Spinning… " + Math.ceil((SPIN_MS - (now-t0))/1000) + "s" : "";
+    if (p < 1) return requestAnimationFrame(frame);
+    spinning = false; S.drawn = true;
+    S.winners.push({ month: S.month, idx: list[k] });
+    save(); render();
+    $("dMonth").textContent = monthLabel(S.month) + " winner";
+    $("dName").textContent = S.names[list[k]];
+    $("dlg").showModal();
+  })(t0);
+}
+
+$("spinBtn").onclick = spin;
+$("dClose").onclick = () => $("dlg").close();
+$("nextBtn").onclick = () => { S.month++; S.paid = Array(N).fill(false); S.drawn = false; save(); render(); };
+$("members").onchange = e => { const i = e.target.dataset.i; if (i === undefined) return; S.paid[i] = e.target.checked; save(); render(); };
+$("nameInputs").oninput = e => { const i = e.target.dataset.n; if (i === undefined) return; S.names[i] = e.target.value.trim() || "Member " + (+i+1); save(); drawWheel(); };
+$("nameInputs").onchange = render;
+$("undoBtn").onclick = async () => {
+  if (!S.drawn || !(await askPw("Password to reset this month's spin"))) return;
+  S.winners = S.winners.filter(w => w.month !== S.month); S.drawn = false; save(); render();
+};
+$("resetBtn").onclick = async () => {
+  if (await askPw("Password to erase ALL data") && confirm("Erase names, payments, winners and password?")) { try { localStorage.removeItem(KEY); } catch(e){} location.reload(); }
+};
+$("lockBtn").onclick = showLock;
+$("nlBtn").onclick = async () => {
+  if (S.namesLocked) { if (!(await askPw("Password to unlock names"))) return; S.namesLocked = false; }
+  else S.namesLocked = true;
+  save(); render();
+};
+$("cpBtn").onclick = async () => {
+  if (!(await askPw("Enter current password"))) return;
+  const n = prompt("New password (min 4 characters):");
+  if (n && n.length >= 4) { S.pw = await hash(n); save(); alert("Password changed."); } else if (n !== null) alert("Password not changed: too short.");
+};
+$("startIn").onchange = e => { if (!S.winners.length && e.target.value) { S.start = e.target.value; save(); render(); } };
+
+render();
+showLock();
+</script>
+</body>
+</html>
