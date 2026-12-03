@@ -97,7 +97,7 @@ a.wa.sm{padding:3px 10px;font-size:12px;margin-left:8px}
     </div>
     <div class="timer" id="timer"></div>
     <div class="row">
-      <button class="spin" id="spinBtn">Spin (15+ sec)</button>
+      <button class="spin" id="spinBtn">Spin (30 sec)</button>
       <button class="ghost orgonly" id="nextBtn" disabled>Start next month</button>
       <button class="ghost orgonly" id="undoBtn" disabled>Reset this spin</button>
     </div>
@@ -181,7 +181,7 @@ a.wa.sm{padding:3px 10px;font-size:12px;margin-left:8px}
 const _h = location.hostname, _seg = location.pathname.split("/")[1] || "";
 const CLOUD = { on: _h.endsWith(".github.io"), owner: _h.split(".")[0], repo: (_seg && !_seg.endsWith(".html")) ? _seg : _h, file: "data.json" };
 let isOrg = !CLOUD.on, ghToken = "", ghSha = "", pushTimer = 0, lastUpdated = 0, firstPull = true, pushing = false, again = false;
-const N = 10, AMOUNT = 1000, POOL = N * AMOUNT, SPIN_MS = 16000, KEY = "chitFundV1";
+const N = 10, AMOUNT = 1000, POOL = N * AMOUNT, SPIN_MS = 30000, KEY = "chitFundV1";
 const COLORS = ["#e2574c","#f0b429","#2a9d8f","#6a8fd8","#c06bd1","#58b368","#e98a3c","#d95f8f","#4aa8c9","#9aa63a"];
 const $ = id => document.getElementById(id);
 
@@ -303,7 +303,7 @@ function render() {
   $("spinnerSel").disabled = !isOrg || spinning || S.drawn;
   $("spinners").innerHTML = Array.from({length:N},(_,i)=>{ const m=i+1, x=spinnerOf(m), done=S.winners.some(w=>w.month===m), show=x&&(done||m===S.month);
     return `<li class="${m===S.month&&!done?"cur":""}"><span>${m}. ${monthLabel(m)}</span><span class="${show?"":"d"}">${show?esc(S.names[x.idx])+(done?" ✓":" (this turn)"):(done?"Not recorded":"Not chosen")}</span></li>`; }).join("");
-  $("spinBtn").textContent = sp && !S.drawn ? "Spin: " + S.names[sp.idx] + "'s turn" : "Spin (15+ sec)";
+  $("spinBtn").textContent = sp && !S.drawn ? "Spin: " + S.names[sp.idx] + "'s turn" : "Spin (30 sec)";
   $("spinBtn").disabled = spinning || S.drawn || !allPaid || !sp || !remaining().length;
   $("nextBtn").disabled = spinning || !S.drawn || !remaining().length || S.month >= N;
   $("undoBtn").disabled = spinning || !S.drawn;
@@ -334,12 +334,14 @@ async function spin() {
   const jitter = (Math.random()-0.5)*seg*0.7;
   const target = -Math.PI/2 - (k+0.5)*seg + jitter;
   const twoPi = 2*Math.PI;
-  const delta = (((target - rot) % twoPi) + twoPi) % twoPi + twoPi*8;
-  const start = rot, t0 = performance.now();
+  // first half clockwise, second half anticlockwise, stopping on the winner
+  const start = rot, mid = start + twoPi*10;
+  const back = (((mid - target) % twoPi) + twoPi) % twoPi + twoPi*10;
+  const ease = x => (1 - Math.cos(Math.PI*x)) / 2;
+  const t0 = performance.now();
   (function frame(now) {
     const p = Math.min((now - t0)/SPIN_MS, 1);
-    const e = 1 - Math.pow(1-p, 4);
-    rot = start + delta*e;
+    rot = p < 0.5 ? start + (mid - start)*ease(p*2) : mid - back*ease(p*2 - 1);
     drawWheel();
     $("timer").textContent = p < 1 ? "Spinning… " + Math.ceil((SPIN_MS - (now-t0))/1000) + "s" : "";
     if (p < 1) return requestAnimationFrame(frame);
