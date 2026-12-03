@@ -53,6 +53,7 @@ a.wa{display:inline-block;text-decoration:none;background:#25d366;color:#052e14;
 a.wa.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
 a.wa.sm{padding:3px 10px;font-size:12px;margin-left:8px}
 .win span{flex:1}.win{align-items:center}
+.win .rs{padding:3px 10px;font-size:12px;margin-left:8px}
 
 .locked main,.locked .stats,.locked header{filter:blur(14px);pointer-events:none;user-select:none}
 .ov input,#pwDlg input,.set input[type=month]{width:100%;padding:11px;margin:6px 0;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px}
@@ -98,6 +99,7 @@ a.wa.sm{padding:3px 10px;font-size:12px;margin-left:8px}
       <button class="spin" id="spinBtn">Spin (15+ sec)</button>
       <button class="ghost orgonly" id="nextBtn" disabled>Start next month</button>
       <button class="ghost orgonly" id="undoBtn" disabled>Reset this spin</button>
+      <button class="danger orgonly" id="undoAllBtn" disabled>Reset all spins</button>
     </div>
     <p class="note" style="text-align:center">Spin is enabled only after all 10 members have paid this month's ₹1,000. Past winners leave the wheel but keep paying.</p>
   </section>
@@ -276,7 +278,7 @@ function render() {
   }).join("");
 
   $("winners").innerHTML = S.winners.length
-    ? S.winners.map(w => `<div class="win"><span>${monthLabel(w.month)}: ${esc(S.names[w.idx])}</span><b>₹10,000</b>${isOrg?waButtons(w.month,w.idx,true):""}</div>`).join("")
+    ? S.winners.map(w => `<div class="win"><span>${monthLabel(w.month)}: ${esc(S.names[w.idx])}</span><b>₹10,000</b>${isOrg?waButtons(w.month,w.idx,true)+`<button class="ghost rs" data-r="${w.month}" ${spinning?"disabled":""}>Reset</button>`:""}</div>`).join("")
     : '<p class="note">No winner yet.</p>';
 
   $("nameInputs").innerHTML = S.names.map((n,i) => { const d = S.namesLocked||spinning?"disabled":""; return `<input value="${esc(n)}" data-n="${i}" maxlength="14" aria-label="Member ${i+1} name" ${d}><input type="tel" inputmode="tel" value="${esc(S.phones[i])}" data-p="${i}" maxlength="15" placeholder="Mobile number" aria-label="Member ${i+1} mobile" ${d}>`; }).join("");
@@ -288,6 +290,7 @@ function render() {
   $("spinBtn").disabled = spinning || S.drawn || !allPaid || !remaining().length;
   $("nextBtn").disabled = spinning || !S.drawn || !remaining().length || S.month >= N;
   $("undoBtn").disabled = spinning || !S.drawn;
+  $("undoAllBtn").disabled = spinning || !S.winners.length;
   $("payNote").textContent = !isOrg ? "Payment status is updated by the organizer." : allPaid ? "All paid. Ready to spin." : "Tick each member once they pay ₹1,000.";
   drawWheel();
 }
@@ -341,6 +344,23 @@ $("undoBtn").onclick = async () => {
   if (!S.drawn || !(await askPw("Password to reset this month's spin"))) return;
   S.winners = S.winners.filter(w => w.month !== S.month); S.drawn = false; save(); render();
 };
+// Cancel the spin of month m and every month after it. Names, mobiles and passwords are kept.
+async function resetFrom(m) {
+  const gone = S.winners.filter(w => w.month >= m);
+  if (!isOrg || spinning || !gone.length) return;
+  const what = gone.map(w => monthLabel(w.month) + " (" + S.names[w.idx] + ")").join(", ");
+  if (!(await askPw("Password to reset: " + what))) return;
+  if (CLOUD.on) {
+    // get the latest copy first, so the reset is not rejected as out of date
+    try { if (dirty) await cloudPushNow(); await pullNow(); } catch(e) { return alert("Cannot reach GitHub. Nothing was reset."); }
+  }
+  S.winners = S.winners.filter(w => w.month < m);
+  S.month = m; S.drawn = false; S.paid = Array(N).fill(true);
+  save(); render();
+  if (CLOUD.on && !(await cloudPushNow())) alert("The reset was not saved. Check the message at the top and try again.");
+}
+$("undoAllBtn").onclick = () => resetFrom(1);
+$("winners").onclick = e => { const m = e.target.dataset.r; if (m !== undefined) resetFrom(Number(m)); };
 $("resetBtn").onclick = async () => {
   if (await askPw("Password to erase ALL data") && confirm("Erase names, payments, winners and password?")) { if (CLOUD.on) { S.winners = []; S.paid = Array(N).fill(false); S.month = 1; S.drawn = false; S.namesLocked = false; S.names = Array.from({length:N},(_,i)=>"Member "+(i+1)); await cloudPushNow(); } try { localStorage.removeItem(KEY); } catch(e){} location.reload(); }
 };
