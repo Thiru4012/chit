@@ -11,12 +11,7 @@
   "Member 9",
   "Member 10"
  ],
- "winners": [
-  {
-   "month": 1,
-   "idx": 4
-  }
- ],
+ "winners": [],
  "month": 1,
  "paid": [
   true,
@@ -31,7 +26,7 @@
   true
  ],
  "start": "2026-12",
- "drawn": true,
+ "drawn": false,
  "namesLocked": true,
- "updated": 1796287662327
+ "updated": 1796287735328
 }
