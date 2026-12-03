@@ -342,7 +342,7 @@ const setSync = t => { $("syncNote").textContent = t; };
 const arr = (v, f) => Array.from({length:N}, (_,i) => (v && v[i] !== undefined) ? v[i] : f);
 const enc = t => btoa(unescape(encodeURIComponent(t)));
 const dec = b => decodeURIComponent(escape(atob(b.replace(/\s/g,""))));
-const api = (method, body, path) => fetch("https://api.github.com/repos/" + CLOUD.owner + "/" + CLOUD.repo + (path || "/contents/" + CLOUD.file), { method, cache: "no-store", headers: { Authorization: "Bearer " + ghToken, Accept: "application/vnd.github+json" }, body: body ? JSON.stringify(body) : undefined });
+const api = (method, body, path) => fetch("https://api.github.com/repos/" + CLOUD.owner + "/" + CLOUD.repo + (path === undefined ? "/contents/" + CLOUD.file : path), { method, cache: "no-store", headers: { Authorization: "Bearer " + ghToken, Accept: "application/vnd.github+json" }, body: body ? JSON.stringify(body) : undefined });
 async function getFile() { const r = await api("GET"); if (r.status === 404) { ghSha = ""; return null; } if (!r.ok) throw r.status; const j = await r.json(); ghSha = j.sha; return j; }
 async function putFile() {
   const content = enc(JSON.stringify(snap(), null, 1));
@@ -390,7 +390,7 @@ async function checkTok(tok) {
     if (r.status === 401) return "Token is not valid.";
     if (r.status === 404) return "Token cannot see this repository. Select it when creating the token.";
     const j = await r.json();
-    return (j.permissions && j.permissions.push) ? true : "Token needs Contents: Read and write permission.";
+    return (j.permissions && j.permissions.push === false) ? "Token needs Contents: Read and write permission." : true;
   } catch(e) { return "No internet connection."; }
 }
 function showCloudLogin() {
