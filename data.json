@@ -14,19 +14,19 @@
  "winners": [],
  "month": 1,
  "paid": [
-  true,
-  true,
-  true,
-  true,
-  true,
-  true,
-  true,
-  true,
-  true,
-  true
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false
  ],
  "start": "2026-12",
  "drawn": false,
  "namesLocked": true,
- "updated": 1796287735328
+ "updated": 1796287747122
 }
